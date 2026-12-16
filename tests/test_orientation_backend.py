@@ -204,9 +204,24 @@ class OrientationTests(unittest.TestCase):
                 f'pathlib.Path({str(pidfile)!r}).write_text(str(os.getpid()))\n'
                 'threading.Event().wait()\n'
             )
-            with mock.patch.object(orientation, '__file__', str(worker)), self.assertRaises(orientation.OrientationError):
+            spawned = []
+            launch = subprocess.Popen
+
+            def track_worker(*args, **kwargs):
+                process = launch(*args, **kwargs)
+                spawned.append(process)
+                return process
+
+            with mock.patch.object(orientation, '__file__', str(worker)), \
+                 mock.patch.object(subprocess, 'Popen', side_effect=track_worker), \
+                 self.assertRaises(orientation.OrientationError):
                 orientation.predict('model', ['image'], timeout=1)
             pid = int(pidfile.read_text())
+            self.assertEqual([child.pid for child in spawned], [pid])
+            self.assertIsNotNone(spawned[0].returncode)
+            if sys.platform == 'win32':
+                # os.kill(pid, 0) is not a process-existence probe on Windows.
+                return
             with self.assertRaises(ProcessLookupError):
                 os.kill(pid, 0)
             with self.assertRaises(ChildProcessError):

@@ -27,6 +27,97 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tests
 
+  windows:
+    name: Windows x64 build and tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - name: Install build and test dependencies
+        run: python -m pip install -r requirements.txt pyinstaller numpy onnxruntime
+      - name: Test Windows adapters and portable logic
+        env:
+          PYTHONPATH: tests
+        run: >-
+          python -m unittest
+          test_windows_core
+          test_windows_desktop
+          test_windows_scheduler
+          test_windows_terminal
+          test_windows_workers
+          test_framing_core
+          test_http_bounds
+          test_orientation_backend
+          test_refresh_integration
+      - name: Build single-file console executable
+        run: >-
+          python -m PyInstaller --noconfirm --clean --onefile --console
+          --name Pinwall --collect-all numpy --collect-all onnxruntime
+          pinterest_wallpaper.py
+      - name: Smoke test frozen executable
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path 'dist/Pinwall.exe').Path
+          $root = Join-Path $env:RUNNER_TEMP ("pinwall-smoke-" + [guid]::NewGuid())
+          $work = Join-Path $root 'work'
+          $local = Join-Path $root 'local'
+          New-Item -ItemType Directory -Path $work, $local, (Join-Path $root 'images') | Out-Null
+          $env:LOCALAPPDATA = $local
+          $env:PATH = Join-Path $env:SystemRoot 'System32'
+          Push-Location $work
+          try {
+            $help = & $exe --help | Out-String
+            if ($LASTEXITCODE -ne 0 -or $help -notmatch '(?i)usage') {
+              throw "Frozen --help failed (exit $LASTEXITCODE): $help"
+            }
+            if (Test-Path (Join-Path $local 'Pinwall')) {
+              throw 'Help unexpectedly initialized application data'
+            }
+            $resultPath = Join-Path $root 'result.json'
+            $request = @{
+              config = @{ boards = @(); skip_video = $false; skip_upscale_over = 0; resolution = 'auto' }
+              snapshot = @{ listings = @{}; rotations = @{}; pins = @{}; screens = @() }
+              paths = @{
+                BASE_DIR = $root
+                IMAGE_DIR = (Join-Path $root 'images')
+                UPSCALED_DIR = (Join-Path $root 'upscaled')
+                WALLPAPERS_DIR = (Join-Path $root 'wallpapers')
+              }
+              result_path = $resultPath
+            } | ConvertTo-Json -Depth 10 -Compress
+            $request | & $exe --refresh-worker
+            if ($LASTEXITCODE -ne 0) { throw "Frozen refresh worker exited $LASTEXITCODE" }
+            $response = Get-Content -Raw $resultPath | ConvertFrom-Json
+            if ($response.status -ne 'ok' -or $response.result.retry -ne $false -or
+                @($response.result.listings).Count -ne 0 -or @($response.result.offline).Count -ne 0 -or
+                @($response.result.retained).Count -ne 0 -or
+                @($response.result.failures.PSObject.Properties).Count -ne 0 -or
+                @($response.result.pins.PSObject.Properties).Count -ne 0) {
+              throw "Unexpected frozen refresh response: $(Get-Content -Raw $resultPath)"
+            }
+            if (Test-Path (Join-Path $local 'Pinwall')) {
+              throw 'Worker unexpectedly initialized application data'
+            }
+          } finally {
+            Pop-Location
+            Remove-Item -Recurse -Force $root
+          }
+      - name: Write SHA256 checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash dist/Pinwall.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText((Join-Path $PWD 'dist/Pinwall.exe.sha256'), "$hash  Pinwall.exe`n")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pinwall-Windows-x64
+          path: |
+            dist/Pinwall.exe
+            dist/Pinwall.exe.sha256
+          if-no-files-found: error
+
   lint:
     name: Lint
     runs-on: ubuntu-latest

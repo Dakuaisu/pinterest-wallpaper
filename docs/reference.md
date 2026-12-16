@@ -2,21 +2,25 @@
 
 [← Back to the README](../README.md)
 
-Rotates your macOS desktop wallpaper through the pins on one or more public Pinterest boards.
+Rotates your desktop wallpaper through the pins on one or more public Pinterest boards on macOS and Windows 10/11 x64.
 
-A `launchd` agent changes the wallpaper on a timer (every 15 minutes by default) and re-reads the boards once a day, so new pins join the rotation and unpinned ones leave it. Each wallpaper is rendered for the dimensions of each display; a small source image can still require enlargement.
+Background rotation uses `launchd` on macOS and Task Scheduler on Windows. By default, Pinwall changes the wallpaper every 15 minutes and re-reads the boards once a day. Each wallpaper is rendered for the dimensions of each display; a small source image can still require enlargement.
 
-No Pinterest API key or login required — it reads the public board page.
+No Pinterest API key or login required. Pinwall reads the public board page.
 
 **Why:** you already collect the images you love on Pinterest; this puts them on your desktop without maintaining a wallpaper folder by hand.
 
 ## Requirements
+
+These are the macOS requirements. For the executable and source setup on Windows, see [Windows](#windows).
 
 - macOS (uses `launchd`, `osascript` and AppKit through JavaScript for Automation)
 - Python 3.9+
 - `requests` and `Pillow` 9.1+
 
 ## Install
+
+### macOS
 
 ```sh
 git clone https://github.com/Dakuaisu/pinterest-wallpaper-macos.git ~/PinterestWallpaper
@@ -42,7 +46,47 @@ cp config.example.json config.json
 
 `./pw install` writes `~/Library/LaunchAgents/io.github.dakuaisu.pinterest-wallpaper.plist` and loads it. Run it again after changing `interval_minutes`. It also removes the agent from older versions (`com.pinterest.wallpaper`). `./pw uninstall` removes it.
 
+## Windows
+
+### Windows standalone
+
+On Windows 10/11 x64, download `Pinwall-Windows-x64` from the **Artifacts** section of a successful [GitHub Actions run](https://github.com/Dakuaisu/pinterest-wallpaper-macos/actions) that built it. Sign in to GitHub to download it. Artifacts expire, and there is no public Windows release yet. If the artifact is unavailable, [run from source](#windows-from-source).
+
+Extract `Pinwall.exe` and its companion checksum file into a stable, user-owned folder, such as `%LOCALAPPDATA%\Programs\Pinwall`. From that folder in PowerShell, compute the SHA-256 and compare it with the supplied checksum before running the executable:
+
+```powershell
+Get-FileHash .\Pinwall.exe -Algorithm SHA256
+```
+
+Double-click `Pinwall.exe` or run `.\Pinwall.exe` without arguments to open the control center. Press `+` to add a public Pinterest board and `Enter` on a pin to apply it. Use an interactive terminal for the control center. The executable doesn't require a separate Python installation.
+
+### Windows from source
+
+Use x64 Python 3.9+ and install the requirements into a virtual environment. Run these commands from PowerShell:
+
+```powershell
+git clone https://github.com/Dakuaisu/pinterest-wallpaper-macos.git
+cd pinterest-wallpaper-macos
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe .\pinterest_wallpaper.py tui
+```
+
+If the `py` launcher isn't installed, use `python -m venv .venv` with your x64 Python on `PATH`. No environment activation is needed. Replace `tui` with a command such as `doctor`, `refresh`, `next`, `install`, or `uninstall` to run it directly.
+
+### Windows data and scheduling
+
+Both Windows launchers use `%LOCALAPPDATA%\Pinwall` for `config.json`, `.state.json`, caches (`images`, `wallpapers`, `upscaled`), and `agent.log` and `agent.err`. Add your first board with `+`, or edit the config there rather than in the executable folder or source checkout.
+
+- **Install background rotation:** run `.\Pinwall.exe install`, or use `install` with the source launcher. This registers a repeating `Pinwall-<user SID>` task for the current user. It runs `tick` without a visible console, at normal user privileges and only while you're signed in. Re-run `install` after changing `interval_minutes` (a whole number from 1 to 44640 on Windows).
+- **Keep the launcher in place:** the task records absolute paths. Re-run `install` from the new location if you move the executable, checkout, or virtual environment. Scheduler paths must not contain `%` characters after expansion.
+- **Remove background rotation:** run `.\Pinwall.exe uninstall` or the source equivalent before deleting the executable or checkout. This removes the task, not your boards, preferences, or caches. Back up and delete `%LOCALAPPDATA%\Pinwall` separately if you want to remove all local data.
+
+Scheduling needs Task Scheduler, Windows PowerShell and Windows Script Host with VBScript enabled. If system policy blocks them, you can still control Pinwall manually. Windows notifications are best-effort balloon tips sent through PowerShell; they can be suppressed by system settings or policy. Appearance mode follows the Windows app theme. With `skip_when_locked` enabled, scheduled changes also skip sessions whose unlocked status can't be confirmed.
+
 ## Commands
+
+The examples below use the macOS launcher. On Windows, replace `./pw` with `.\Pinwall.exe` or `.\.venv\Scripts\python.exe .\pinterest_wallpaper.py`. The scheduler commands manage a task instead of a `launchd` agent, and `menubar` is macOS-only.
 
 ```
 ./pw next                      show the next wallpaper
@@ -77,7 +121,7 @@ A manual `next`/`prev` isn't overridden by the agent straight away: the next sch
 
 ## Pinwall control center
 
-Run `./pw tui` from the project directory. It needs an interactive terminal and no extra dependencies. The control center needs at least 36 columns by 10 rows; below that size it asks you to resize and only quit is available.
+Run `./pw tui` from the project directory on macOS, or run [the Windows executable](#windows-standalone) without arguments. It needs an interactive terminal and no extra dependencies. The control center needs at least 36 columns by 10 rows; below that size it asks you to resize and only quit is available.
 
 Everything happens on one screen: your wallpapers on the left, a live preview of the selected one on the right, and the keys you can press along the bottom. Moving through the list never changes your desktop.
 
@@ -127,7 +171,7 @@ Block characters use truecolor except in Apple Terminal, where they use 256 colo
 
 ## Configuration
 
-`config.json` is created from `config.example.json`. Unknown keys are ignored; invalid values fall back to defaults rather than stopping the tool. Normal command runs report configuration problems in `agent.err`.
+On macOS, copy `config.example.json` to `config.json` as shown in [Install](#install). On Windows, first launch of the control center creates `%LOCALAPPDATA%\Pinwall\config.json` if it doesn't exist. Unknown keys are ignored; invalid values fall back to defaults rather than stopping the tool. Normal command runs report configuration problems in `agent.err`.
 
 | Key | Default | What it does |
 | --- | --- | --- |
@@ -163,7 +207,21 @@ Render settings (`fit_mode`, `fill_pins`, `crop`, `max_upscale`, `backdrop`, `sh
 
 ## Automatic orientation (optional)
 
-Automatic orientation predicts corrections for sideways or upside-down pins when rendering; a prediction is not proof of the intended orientation. It runs locally on your Mac, uploads no images, and never modifies pin source files in `images/`. If the model is unsure, it abstains and the pin renders as-is unless you've set a manual rotation.
+Automatic orientation predicts corrections for sideways or upside-down pins when rendering; a prediction is not proof of the intended orientation. It runs locally, uploads no images, and never modifies pin source files in `images/`. If the model is unsure, it abstains and the pin renders as-is unless you've set a manual rotation.
+
+### Windows orientation
+
+`Pinwall.exe` bundles NumPy and ONNX Runtime, but not the model. For source use, install those optional packages with `.\.venv\Scripts\python.exe -m pip install onnxruntime numpy`. If ONNX Runtime reports missing runtime DLLs, install the [Microsoft Visual C++ Redistributable (x64)](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). Normal rotation and manual edits don't need the model.
+
+Download the [pinned v2 ONNX model](https://github.com/duartebarbosadev/deep-image-orientation-detection/releases/download/v2/orientation_model_v2_0.9882.onnx) separately. Save it as `models\orientation.onnx` under `%LOCALAPPDATA%\Pinwall`. It must be 80,578,424 bytes with SHA-256 `cffe911c1dff47fbfbbd90110aaab9c07134645c460d35b3ae8832079bea91ba`. Check the model separately from the executable:
+
+```powershell
+Get-FileHash "$env:LOCALAPPDATA\Pinwall\models\orientation.onnx" -Algorithm SHA256
+```
+
+Set `"orientation_model": "models/orientation.onnx"` in `%LOCALAPPDATA%\Pinwall\config.json`. Pinwall resolves relative paths next to the config and checks the model size and hash before inference. After downloading pins, run `.\Pinwall.exe orient preview PIN_ID` for a prediction without changing the wallpaper, then `.\Pinwall.exe orient scan` to cache up to four results at a time. Cached corrections take effect on subsequent renders. Manual rotations take precedence; `rotate auto` clears the override, and an empty `orientation_model` disables predictions. No task reinstall is needed.
+
+### macOS orientation
 
 1. From the project directory, install ONNX Runtime and NumPy into the Python that `pw` uses. Run the command for your setup:
 
@@ -193,6 +251,8 @@ Automatic orientation predicts corrections for sideways or upside-down pins when
 **Disable:** Set `"orientation_model": ""` in `config.json`. Subsequent renders ignore automatic predictions but still honor manual rotations. No launchd reinstall is needed.
 
 ## Menu bar and Raycast
+
+These integrations and the `menubar` command are macOS-only.
 
 - **SwiftBar or xbar**: link the plugin into your plugin folder, e.g.
   `ln -s ~/PinterestWallpaper/extras/swiftbar/pinterest-wallpaper.5m.sh "<your plugin folder>/"`.
@@ -234,6 +294,8 @@ State lives in `.state.json` (a corrupt one is moved aside, not silently reset).
 ```sh
 python3 -m unittest discover -s tests
 ```
+
+The default CI suite runs on Linux and macOS. Windows unit tests exercise platform code with mocks; they don't verify a live Windows desktop. A packaged smoke check isn't a substitute for testing wallpaper changes (including multiple monitors), lock and unlock, notifications, terminal input and previews, or a real scheduled run in a signed-in Windows 10/11 x64 session.
 
 ## License
 

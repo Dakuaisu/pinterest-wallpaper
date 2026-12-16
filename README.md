@@ -2,9 +2,9 @@
 
 # Pinwall
 
-**Your Pinterest boards, on your Mac.**
+**Your Pinterest boards, on your desktop.**
 
-Pinwall turns public Pinterest boards into a changing macOS wallpaper. Choose the images you already collect; Pinwall fetches them, renders them for your displays, and keeps the rotation moving in the background.
+Pinwall turns public Pinterest boards into a changing wallpaper on macOS and Windows 10/11 x64. Choose the images you already collect; Pinwall fetches them, renders them for your displays, and keeps the rotation moving in the background.
 
 No Pinterest login or API key required. Just a public board and a little room on your desktop.
 
@@ -14,15 +14,25 @@ No Pinterest login or API key required. Just a public board and a little room on
 
 ## Made for the way you collect
 
-**Set a rhythm.** A `launchd` agent changes the wallpaper every 15 minutes and checks your boards every 24 hours by default. New pins join the rotation; favorites appear more often.
+**Set a rhythm.** Background rotation uses `launchd` on macOS and Task Scheduler on Windows. By default, Pinwall changes the wallpaper every 15 minutes and checks your boards every 24 hours. New pins join the rotation; favorites appear more often.
 
 **Make it fit.** Each display gets a render sized for it. Browse a preview, adjust crop focus and framing, or show different pins on different displays. Source images can still be smaller than your screen.
 
-**Keep control.** Pause, skip, favorite, ban, or rotate from the terminal. Optional SwiftBar/xbar and Raycast integrations put the same actions closer at hand.
+**Keep control.** Pause, skip, favorite, ban, or rotate from the terminal. On macOS, optional SwiftBar/xbar and Raycast integrations put the same actions closer at hand.
 
 ## Quick start
 
-**You'll need:** macOS, Python 3.9+, and at least one public Pinterest board. The requirements file installs `requests` and Pillow.
+### Windows 10/11 x64
+
+1. Sign in to GitHub and download `Pinwall-Windows-x64` from the **Artifacts** section of a successful [Actions run](https://github.com/Dakuaisu/pinterest-wallpaper-macos/actions) that built it. The artifact contains `Pinwall.exe` and its checksum. Artifacts expire, and there's no public Windows release yet.
+2. Extract the archive to a permanent folder you own. [Verify the checksum](docs/reference.md#windows-standalone), then double-click `Pinwall.exe` or run `.\Pinwall.exe` without arguments to open the control center. No separate Python installation is needed.
+3. Press `+` and paste a public Pinterest board URL. Once the pins load, select one and press `Enter` to apply it.
+
+For automatic rotation, run `.\Pinwall.exe install` from PowerShell in the executable's folder. Use `.\Pinwall.exe uninstall` to remove the scheduled task. The [Windows reference](docs/reference.md#windows) covers source setup, per-user data, and troubleshooting.
+
+### macOS
+
+**You'll need:** Python 3.9+ and at least one public Pinterest board. The requirements file installs `requests` and Pillow.
 
 ```sh
 git clone https://github.com/Dakuaisu/pinterest-wallpaper-macos.git ~/PinterestWallpaper
@@ -47,7 +57,7 @@ The last two commands change your desktop and install a per-user `launchd` agent
 
 ## Controls
 
-Open the keyboard-driven control center from the project directory:
+On Windows, run `Pinwall.exe` without arguments. On macOS, open the keyboard-driven control center from the project directory:
 
 ```sh
 ./pw tui
@@ -70,7 +80,7 @@ In the focus and framing editors, `Enter` stages the edit and `Esc` cancels that
 
 ## Commands
 
-Use these from the project directory; `./pw tui` is optional.
+These examples use the macOS launcher from the project directory. On Windows, use the same command names with `.\Pinwall.exe` or the [source launcher](docs/reference.md#windows-from-source). The control center is optional.
 
 ```sh
 ./pw next          # next wallpaper

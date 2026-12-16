@@ -55,15 +55,17 @@ def predict(model: str, sources: list[str], *, timeout: float = 8) -> list[Predi
     if not sources:
         return []
     try:
+        command = ([sys.executable, "--orientation-worker"] if getattr(sys, "frozen", False)
+                   else [sys.executable, "-B", os.path.abspath(__file__), "--worker"])
         completed = subprocess.run(
-            [sys.executable, "-B", os.path.abspath(__file__), "--worker"],
-            input=json.dumps([model, sources]), text=True, capture_output=True,
+            command,
+            input=json.dumps([model, sources]).encode("utf-8"), capture_output=True,
             timeout=timeout, check=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise OrientationError(f"orientation worker failed: {exc}") from exc
     if completed.returncode:
-        raise OrientationError(f"orientation worker failed: {completed.stderr.strip()[:1000]}")
+        raise OrientationError(f"orientation worker failed: {completed.stderr.decode('utf-8', errors='replace').strip()[:1000]}")
     try:
         data = json.loads(completed.stdout)
         if not isinstance(data, list) or len(data) != len(sources):
@@ -155,7 +157,7 @@ def _infer(session, sources: list[str]) -> list[Prediction | None]:
 
 
 def _worker() -> None:
-    model, sources = json.load(sys.stdin)
+    model, sources = json.load(getattr(sys.stdin, "buffer", sys.stdin))
     data = _model_bytes(model)
     import onnxruntime as ort
 
@@ -164,7 +166,8 @@ def _worker() -> None:
     options.inter_op_num_threads = 1
     session = ort.InferenceSession(data, sess_options=options, providers=["CPUExecutionProvider"])
     results = _infer(session, sources)
-    json.dump([None if result is None else [result.angle, result.score] for result in results], sys.stdout, allow_nan=False)
+    output = json.dumps([None if result is None else [result.angle, result.score] for result in results], allow_nan=False)
+    sys.stdout.buffer.write(output.encode("utf-8"))
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["--worker"]:

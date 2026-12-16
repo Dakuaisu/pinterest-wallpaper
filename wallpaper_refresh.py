@@ -30,7 +30,7 @@ def supervise(command: list[str], payload: dict[str, Json], timeout: float) -> J
         result_path = os.path.join(directory, "result.json")
         request = dict(payload, result_path=result_path)
         try:
-            completed = subprocess.run(command, input=json.dumps(request), text=True, timeout=timeout, check=False)
+            completed = subprocess.run(command, input=json.dumps(request).encode("utf-8"), timeout=timeout, check=False)
         except subprocess.TimeoutExpired as error:
             raise RefreshTimeout(f"refresh exceeded {timeout} seconds") from error
         except OSError as error:
@@ -59,11 +59,13 @@ def run_sync(config: dict[str, Json], snapshot: dict[str, Json], paths: dict[str
     """Return sync_boards' result, without loading or publishing application state."""
     names = ("BASE_DIR", "IMAGE_DIR", "UPSCALED_DIR", "WALLPAPERS_DIR")
     payload = {"config": config, "snapshot": snapshot, "paths": {name: os.fspath(paths[name]) for name in names}}
-    return supervise([sys.executable, "-B", str(Path(__file__).resolve())], payload, timeout)
+    command = ([sys.executable, "--refresh-worker"] if getattr(sys, "frozen", False)
+               else [sys.executable, "-B", str(Path(__file__).resolve())])
+    return supervise(command, payload, timeout)
 
 
 def _worker() -> None:
-    request = json.load(sys.stdin)
+    request = json.load(getattr(sys.stdin, "buffer", sys.stdin))
     import pinterest_wallpaper
 
     try:

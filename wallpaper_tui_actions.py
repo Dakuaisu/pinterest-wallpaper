@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import threading
 import unicodedata
@@ -17,6 +18,7 @@ COMMANDS = frozenset({"next", "prev", "shuffle", "pause", "resume", "ban", "bans
                       "install", "uninstall", "doctor", "tick"})
 OUTPUT_LIMIT = 8192
 LAUNCHER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pw")
+CORE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pinterest_wallpaper.py")
 
 
 class ActionError(ValueError):
@@ -56,6 +58,14 @@ def edit_config(core, args: tuple[str, ...]) -> str:
     return f"Updated {key}; refresh is not automatic."
 
 
+def action_command(command: str, args: tuple[str, ...]) -> list[str]:
+    if getattr(sys, "frozen", False):
+        return [sys.executable, command, *args]
+    if sys.platform == "win32":
+        return [sys.executable, "-B", CORE, command, *args]
+    return [LAUNCHER, command, *args]
+
+
 def run_action(core, command: str, args: tuple[str, ...],
                launched: threading.Event | None = None) -> tuple[bool, str]:
     launched = launched or threading.Event()
@@ -64,8 +74,15 @@ def run_action(core, command: str, args: tuple[str, ...],
             return True, edit_config(core, args)
         # A regular temporary file lets the child continue writing after the UI exits.
         with tempfile.TemporaryFile() as output:
-            process = subprocess.Popen([LAUNCHER, command, *args], stdin=subprocess.DEVNULL,
-                                       stdout=output, stderr=subprocess.STDOUT, close_fds=True)
+            env = os.environ.copy()
+            env["PYTHONIOENCODING"] = "utf-8"
+            if getattr(sys, "frozen", False):
+                env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+            flags = (subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS
+                     if sys.platform == "win32" else 0)
+            process = subprocess.Popen(action_command(command, args), stdin=subprocess.DEVNULL,
+                                       stdout=output, stderr=subprocess.STDOUT, close_fds=True,
+                                       creationflags=flags, env=env)
             launched.set()
             code = process.wait()
             output.seek(0)

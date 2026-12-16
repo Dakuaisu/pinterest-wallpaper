@@ -2,7 +2,7 @@
 
 import contextlib
 import copy
-import fcntl
+import errno
 import hashlib
 import html
 import io
@@ -20,6 +20,7 @@ import threading
 import time
 import urllib.parse
 import warnings
+import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 
 warnings.filterwarnings(
@@ -36,7 +37,11 @@ import wallpaper_framing
 import wallpaper_refresh
 from wallpaper_http import DeadlineExceeded, get_response, is_board_host
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+if sys.platform != "win32":
+    import fcntl
+
+BASE_DIR = (os.path.join(os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local"), "Pinwall")
+            if sys.platform == "win32" else os.path.dirname(os.path.abspath(__file__)))
 IMAGE_DIR = os.path.join(BASE_DIR, "images")
 UPSCALED_DIR = os.path.join(BASE_DIR, "upscaled")
 WALLPAPERS_DIR = os.path.join(BASE_DIR, "wallpapers")
@@ -278,7 +283,8 @@ def atomic_write(path, write):
     try:
         with os.fdopen(fd, "wb") as handle:
             write(handle)
-        os.chmod(tmp, 0o644)
+        if sys.platform != "win32":
+            os.chmod(tmp, 0o644)
         os.replace(tmp, path)
 
     except BaseException:
@@ -437,7 +443,7 @@ def load_config(create=True):
         return config, problems
 
     try:
-        with open(CONFIG_FILE) as handle:
+        with open(CONFIG_FILE, encoding="utf-8") as handle:
             loaded = json.load(handle)
     except (OSError, ValueError) as e:
         return config, [f"config.json is unreadable ({short(e)}); using defaults."]
@@ -500,7 +506,7 @@ def _load_state_unlocked(repair=True):
     state = copy.deepcopy(DEFAULT_STATE)
 
     try:
-        with open(STATE_FILE) as handle:
+        with open(STATE_FILE, encoding="utf-8") as handle:
             loaded = json.load(handle)
         if not isinstance(loaded, dict):
             raise ValueError("not a JSON object")  # noqa: TRY004 - caught below with the other corrupt-state errors
@@ -717,6 +723,32 @@ def save_state(state):
 @contextlib.contextmanager
 def file_lock(path, wait=True):
 
+    if sys.platform == "win32":
+        import msvcrt
+
+        with open(path, "a+b") as handle:
+            if os.fstat(handle.fileno()).st_size == 0:
+                handle.write(b"\0")
+                handle.flush()
+            while True:
+                handle.seek(0)
+                try:
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError as error:
+                    if error.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                        raise
+                    if not wait:
+                        yield False
+                        return
+                    time.sleep(0.1)
+            try:
+                yield True
+            finally:
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        return
+
     with open(path, "a") as handle:
 
         try:
@@ -872,6 +904,9 @@ def osascript(args, timeout=30):
 def detect_screens():
 
     try:
+        if sys.platform == "win32":
+            import windows_desktop
+            return windows_desktop.detect_screens() or None
         found = json.loads(osascript(["-l", "JavaScript", "-e", JXA_SCREENS], timeout=15))
         screens = [
             {
@@ -910,6 +945,14 @@ def current_screens(config, state, detect=True):
 
 def set_wallpapers(assignment):
 
+    if sys.platform == "win32":
+        import windows_desktop
+        try:
+            windows_desktop.set_wallpapers([screen for screen, _ in assignment], [path for _, path in assignment])
+        except windows_desktop.ApplyError as error:
+            raise WallpaperTransactionError([str(error)], error.screens) from error
+        return
+
     args = []
 
     for screen, path in assignment:
@@ -931,6 +974,10 @@ def set_wallpapers(assignment):
 
 
 def screen_locked():
+
+    if sys.platform == "win32":
+        import windows_desktop
+        return windows_desktop.screen_locked()
 
     try:
         raw = subprocess.run(
@@ -954,6 +1001,10 @@ def screen_locked():
 
 def dark_mode():
 
+    if sys.platform == "win32":
+        import windows_desktop
+        return windows_desktop.dark_mode()
+
     result = subprocess.run(
         ["defaults", "read", "-g", "AppleInterfaceStyle"],
         check=False,
@@ -971,6 +1022,10 @@ def notify(config, title, message):
         return
 
     with contextlib.suppress(Exception):
+        if sys.platform == "win32":
+            import windows_desktop
+            windows_desktop.notify(title, message)
+            return
         osascript(
             [
                 "-e", "on run argv",
@@ -2792,7 +2847,10 @@ def cmd_open(config, args):
         log("No Pinterest pin is showing right now.")
         return 1
 
-    subprocess.run(["open", url], check=False)
+    if sys.platform == "win32":
+        webbrowser.open(url)
+    else:
+        subprocess.run(["open", url], check=False)
     print(url)
 
     return 0
@@ -2846,6 +2904,18 @@ def pause_label(state):
 
 
 def agent_summary(config):
+
+    if sys.platform == "win32":
+        import windows_scheduler
+        try:
+            interval = windows_scheduler.interval()
+        except RuntimeError as error:
+            return f"status unavailable ({short(error)})"
+        if interval is None:
+            return "not installed; run pw install"
+        if interval != config["interval_minutes"]:
+            return f"runs every {interval} min but config says {config['interval_minutes']}; run pw install"
+        return f"installed, every {interval} min"
 
     try:
         interval = launchctl_interval(LABEL)
@@ -3089,6 +3159,20 @@ def bootout(label):
 
 def cmd_install(config, args):
 
+    if sys.platform == "win32":
+        import windows_scheduler
+        minutes = config.get("interval_minutes")
+        if launch_interval_seconds(minutes) is None or int(minutes) != minutes or minutes < 1:
+            log_error("interval_minutes must be a positive whole number on Windows.")
+            return 1
+        try:
+            windows_scheduler.install(int(minutes))
+        except RuntimeError as error:
+            log_error(str(error))
+            return 1
+        log(f"Installed scheduled task: the wallpaper changes every {int(minutes)} min.")
+        return 0
+
     interval = launch_interval_seconds(config.get("interval_minutes"))
     if interval is None:
         log_error("interval_minutes cannot be represented as a valid launchd interval.")
@@ -3144,6 +3228,16 @@ def cmd_install(config, args):
 
 
 def cmd_uninstall(config, args):
+
+    if sys.platform == "win32":
+        import windows_scheduler
+        try:
+            windows_scheduler.uninstall()
+        except RuntimeError as error:
+            log_error(str(error))
+            return 1
+        log("Removed the scheduled task.")
+        return 0
 
     removed = False
 
@@ -3201,10 +3295,13 @@ def cmd_doctor(config, args):
     else:
         report("FAIL", "Couldn't list displays")
 
-    try:
-        report("ok", f"Wallpaper API reachable (current: {os.path.basename(osascript(['-l', 'JavaScript', '-e', JXA_CURRENT_WALLPAPER], timeout=15))})")
-    except Exception as e:
-        report("FAIL", f"Wallpaper API: {short(e)}")
+    if sys.platform == "win32":
+        report("ok" if screens else "FAIL", "Windows desktop API" if screens else "Windows desktop API unavailable")
+    else:
+        try:
+            report("ok", f"Wallpaper API reachable (current: {os.path.basename(osascript(['-l', 'JavaScript', '-e', JXA_CURRENT_WALLPAPER], timeout=15))})")
+        except Exception as e:
+            report("FAIL", f"Wallpaper API: {short(e)}")
 
     summary = agent_summary(config)
     report("ok" if summary.startswith("installed") else "warn", f"Agent {summary}")
@@ -3303,7 +3400,7 @@ def cmd_orient(config, args):
         key = args[1]
     else:
         try:
-            with open(STATE_FILE) as handle:
+            with open(STATE_FILE, encoding="utf-8") as handle:
                 raw = json.load(handle)
             current = raw.get("current", [])
             history = raw.get("history", [])
@@ -3397,6 +3494,8 @@ setup
 
 def main(argv):
 
+    if not argv and sys.platform == "win32":
+        argv = ["tui"]
     command, args = (argv[0], argv[1:]) if argv else ("", [])
 
     if command in ("-h", "--help", "help") or any(arg in ("-h", "--help") for arg in args):
@@ -3418,11 +3517,11 @@ def main(argv):
         return 2
 
     preview = command == "tui" or command == "orient" and args[:1] == ["preview"]
-    if not preview:
+    if not preview or sys.platform == "win32" and command == "tui":
         for directory in (IMAGE_DIR, UPSCALED_DIR, WALLPAPERS_DIR):
             os.makedirs(directory, exist_ok=True)
 
-    config, problems = load_config(create=not preview)
+    config, problems = load_config(create=not preview or sys.platform == "win32" and command == "tui")
 
     if command not in ("menubar", "doctor"):
         for problem in problems:
@@ -3436,4 +3535,9 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    if getattr(sys, "frozen", False):
+        import wallpaper_workers
+        result = wallpaper_workers.dispatch(sys.argv[1:])
+        if result is not None:
+            sys.exit(result)
     sys.exit(main(sys.argv[1:]))

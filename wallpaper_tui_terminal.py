@@ -1,17 +1,20 @@
 from __future__ import annotations
 
-import fcntl
 import os
-import select
 import signal
 import struct
 import sys
-import termios
 import time
-import tty
 import unicodedata
 from dataclasses import dataclass
-from typing import TypeVar
+from types import FrameType
+from typing import Callable, TypeVar
+
+if sys.platform != "win32":
+    import fcntl
+    import select
+    import termios
+    import tty
 
 from PIL import Image
 
@@ -38,6 +41,7 @@ ALT_ENTER = ESC + "[?1049h"
 ALT_EXIT = ESC + "[?1049l"
 ERASE = ESC + "[2J"
 CSI_LIMIT = 64
+WINDOWS = sys.platform == "win32"
 TerminalType = TypeVar("TerminalType", bound="Terminal")
 
 
@@ -109,7 +113,14 @@ class Terminal:
         self.shown_mode: ImageMode = "blocks"
         self.screen_entered = False
         self.saved_termios = None
-        self.saved_signals: dict[int, object] = {}
+        self.saved_signals: dict[int, signal.Handlers | int | Callable[[int, FrameType | None], None] | None] = {}
+        self.windows = None
+        if WINDOWS:
+            from windows_terminal import WindowsConsole
+
+            self.windows = WindowsConsole(self.input_fd, self.output_fd)
+            self.image_mode = "blocks"
+            self.probe_allowed = False
 
     @property
     def kitty(self) -> bool:
@@ -120,22 +131,31 @@ class Terminal:
         self.image_mode = "kitty" if enabled else "blocks"
 
     def write(self, text: str) -> None:
+        if self.windows is not None:
+            self.windows.write(text)
+            return
         data = text.encode("utf-8")
         while data:
             written = os.write(self.output_fd, data)
             data = data[written:]
 
     def __enter__(self: TerminalType) -> TerminalType:  # noqa: PYI019 - Python 3.9 has no typing.Self
-        self.saved_termios = termios.tcgetattr(self.input_fd)
         ready = False
         try:
-            for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):
-                self.saved_signals[signum] = signal.signal(signum, _terminate)
-            tty.setcbreak(self.input_fd, when=termios.TCSANOW)
-            # Ctrl-Z would stop the process with the alternate screen and hidden cursor still active.
-            attributes = termios.tcgetattr(self.input_fd)
-            attributes[6][termios.VSUSP] = os.fpathconf(self.input_fd, "PC_VDISABLE")
-            termios.tcsetattr(self.input_fd, termios.TCSANOW, attributes)
+            if self.windows is not None:
+                sys.stdout.flush()
+                self.windows.start()
+            elif sys.platform != "win32":
+                self.saved_termios = termios.tcgetattr(self.input_fd)
+                for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):
+                    self.saved_signals[signum] = signal.signal(signum, _terminate)
+                tty.setcbreak(self.input_fd, when=termios.TCSANOW)
+                # Ctrl-Z would stop the process with the alternate screen and hidden cursor still active.
+                attributes = termios.tcgetattr(self.input_fd)
+                attributes[6][termios.VSUSP] = os.fpathconf(self.input_fd, "PC_VDISABLE")
+                termios.tcsetattr(self.input_fd, termios.TCSANOW, attributes)
+            else:
+                raise OSError("Windows console was not initialized")
             if self.image_mode == "blocks" and self.replies is None and self.probe_allowed:
                 self.image_mode = self._probe_graphics()
             self.screen_entered = True
@@ -153,17 +173,23 @@ class Terminal:
                 self.screen_entered = False
         finally:
             try:
-                if self.saved_termios is not None:
+                if sys.platform != "win32" and self.saved_termios is not None:
                     termios.tcsetattr(self.input_fd, termios.TCSADRAIN, self.saved_termios)
             finally:
-                while self.saved_signals:
-                    signum, handler = self.saved_signals.popitem()
-                    signal.signal(signum, handler)
+                try:
+                    if self.windows is not None:
+                        self.windows.restore()
+                finally:
+                    while self.saved_signals:
+                        signum, handler = self.saved_signals.popitem()
+                        signal.signal(signum, handler)
 
     def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
         self.restore()
 
     def _probe_graphics(self) -> ImageMode:
+        if sys.platform == "win32":
+            return "blocks"
         probe_id = self.image_id % 0xFFFFFFFF + 1
         replies = self.replies = GraphicsReplies(probe_id)
         deadline = time.monotonic() + 0.1
@@ -192,6 +218,11 @@ class Terminal:
         return "iterm" if self.reported_cell is not None else "blocks"
 
     def size(self) -> Size:
+        if self.windows is not None:
+            columns, rows = os.get_terminal_size(self.output_fd)
+            return Size(max(1, columns), max(1, rows), 2.0)
+        if sys.platform == "win32":
+            raise OSError("Windows console was not initialized")
         data = fcntl.ioctl(self.input_fd, termios.TIOCGWINSZ, bytes(8))
         rows, columns, pixel_width, pixel_height = struct.unpack("HHHH", data)
         rows, columns = max(1, rows), max(1, columns)
@@ -282,6 +313,10 @@ class Terminal:
         return None
 
     def read_key(self, timeout: float = 0.15) -> str | None:
+        if self.windows is not None:
+            return self.windows.read_key(timeout)
+        if sys.platform == "win32":
+            raise OSError("Windows console was not initialized")
         key = self._next_key()
         if key is not None:
             return key

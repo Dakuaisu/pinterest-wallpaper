@@ -24,7 +24,7 @@ No Pinterest login or API key required. Just a public board and a little room on
 
 ### Windows 10/11 x64
 
-1. Sign in to GitHub and download `Pinwall-Windows-x64` from the **Artifacts** section of a successful [Actions run](https://github.com/Dakuaisu/pinterest-wallpaper-macos/actions) that built it. The artifact contains `Pinwall.exe` and its checksum. Artifacts expire, and there's no public Windows release yet.
+1. Sign in to GitHub and download `Pinwall-Windows-x64` from the **Artifacts** section of a successful [Actions run](https://github.com/Dakuaisu/pinterest-wallpaper/actions) that built it. The artifact contains `Pinwall.exe` and its checksum. Artifacts expire, and there's no public Windows release yet.
 2. Extract the archive to a permanent folder you own. [Verify the checksum](docs/reference.md#windows-standalone), then double-click `Pinwall.exe` or run `.\Pinwall.exe` without arguments to open the control center. No separate Python installation is needed.
 3. Press `+` and paste a public Pinterest board URL. Once the pins load, select one and press `Enter` to apply it.
 
@@ -35,7 +35,7 @@ For automatic rotation, run `.\Pinwall.exe install` from PowerShell in the execu
 **You'll need:** Python 3.9+ and at least one public Pinterest board. The requirements file installs `requests` and Pillow.
 
 ```sh
-git clone https://github.com/Dakuaisu/pinterest-wallpaper-macos.git ~/PinterestWallpaper
+git clone https://github.com/Dakuaisu/pinterest-wallpaper.git ~/PinterestWallpaper
 cd ~/PinterestWallpaper
 
 python3 -m venv .venv

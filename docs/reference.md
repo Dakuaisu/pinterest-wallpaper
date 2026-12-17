@@ -23,7 +23,7 @@ These are the macOS requirements. For the executable and source setup on Windows
 ### macOS
 
 ```sh
-git clone https://github.com/Dakuaisu/pinterest-wallpaper-macos.git ~/PinterestWallpaper
+git clone https://github.com/Dakuaisu/pinterest-wallpaper.git ~/PinterestWallpaper
 cd ~/PinterestWallpaper
 
 python3 -m venv .venv
@@ -50,7 +50,7 @@ cp config.example.json config.json
 
 ### Windows standalone
 
-On Windows 10/11 x64, download `Pinwall-Windows-x64` from the **Artifacts** section of a successful [GitHub Actions run](https://github.com/Dakuaisu/pinterest-wallpaper-macos/actions) that built it. Sign in to GitHub to download it. Artifacts expire, and there is no public Windows release yet. If the artifact is unavailable, [run from source](#windows-from-source).
+On Windows 10/11 x64, download `Pinwall-Windows-x64` from the **Artifacts** section of a successful [GitHub Actions run](https://github.com/Dakuaisu/pinterest-wallpaper/actions) that built it. Sign in to GitHub to download it. Artifacts expire, and there is no public Windows release yet. If the artifact is unavailable, [run from source](#windows-from-source).
 
 Extract `Pinwall.exe` and its companion checksum file into a stable, user-owned folder, such as `%LOCALAPPDATA%\Programs\Pinwall`. From that folder in PowerShell, compute the SHA-256 and compare it with the supplied checksum before running the executable:
 
@@ -65,8 +65,8 @@ Double-click `Pinwall.exe` or run `.\Pinwall.exe` without arguments to open the 
 Use x64 Python 3.9+ and install the requirements into a virtual environment. Run these commands from PowerShell:
 
 ```powershell
-git clone https://github.com/Dakuaisu/pinterest-wallpaper-macos.git
-cd pinterest-wallpaper-macos
+git clone https://github.com/Dakuaisu/pinterest-wallpaper.git
+cd pinterest-wallpaper
 py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe .\pinterest_wallpaper.py tui

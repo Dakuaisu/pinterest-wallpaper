@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # <xbar.title>Pinterest Wallpaper</xbar.title>
-# <xbar.desc>Next, previous, favorite, rotate, ban and pause for pinterest-wallpaper-macos.</xbar.desc>
+# <xbar.desc>Next, previous, favorite, rotate, ban and pause for pinterest-wallpaper.</xbar.desc>
 # <swiftbar.refreshOnOpen>true</swiftbar.refreshOnOpen>
 # <swiftbar.hideRunInTerminal>true</swiftbar.hideRunInTerminal>
 

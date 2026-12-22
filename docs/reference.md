@@ -78,7 +78,7 @@ If the `py` launcher isn't installed, use `python -m venv .venv` with your x64 P
 
 Both Windows launchers use `%LOCALAPPDATA%\Pinwall` for `config.json`, `.state.json`, caches (`images`, `wallpapers`, `upscaled`), and `agent.log` and `agent.err`. Add your first board with `+`, or edit the config there rather than in the executable folder or source checkout.
 
-- **Install background rotation:** run `.\Pinwall.exe install`, or use `install` with the source launcher. This registers a repeating `Pinwall-<user SID>` task for the current user. It runs `tick` without a visible console, at normal user privileges and only while you're signed in. Re-run `install` after changing `interval_minutes` (a whole number from 1 to 44640 on Windows).
+- **Install background rotation:** run `.\Pinwall.exe install`, or use `install` with the source launcher. This registers a repeating `Pinwall-<user SID>` task for the current user. It runs `tick --log` without a visible console, writing to `agent.log` and `agent.err`, at normal user privileges and only while you're signed in. Re-run `install` after changing `interval_minutes` (a whole number from 1 to 44640 on Windows).
 - **Keep the launcher in place:** the task records absolute paths. Re-run `install` from the new location if you move the executable, checkout, or virtual environment. Scheduler paths must not contain `%` characters after expansion.
 - **Remove background rotation:** run `.\Pinwall.exe uninstall` or the source equivalent before deleting the executable or checkout. This removes the task, not your boards, preferences, or caches. Back up and delete `%LOCALAPPDATA%\Pinwall` separately if you want to remove all local data.
 
@@ -295,7 +295,7 @@ State lives in `.state.json` (a corrupt one is moved aside, not silently reset).
 python3 -m unittest discover -s tests
 ```
 
-The default CI suite runs on Linux and macOS. Windows unit tests exercise platform code with mocks; they don't verify a live Windows desktop. A packaged smoke check isn't a substitute for testing wallpaper changes (including multiple monitors), lock and unlock, notifications, terminal input and previews, or a real scheduled run in a signed-in Windows 10/11 x64 session.
+The full suite runs on Linux and macOS in CI. On Windows, CI runs the platform tests, then applies a wallpaper and registers and removes a scheduled task on a disposable machine (`tests/test_windows_live.py`). A packaged smoke check isn't a substitute for testing wallpaper changes (including multiple monitors), lock and unlock, notifications, terminal input and previews, or a real scheduled run in a signed-in Windows 10/11 x64 session.
 
 ## License
 

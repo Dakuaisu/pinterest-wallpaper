@@ -52,6 +52,12 @@ jobs:
           test_http_bounds
           test_orientation_backend
           test_refresh_integration
+          test_project_audit
+      - name: Exercise the real desktop API and Task Scheduler
+        env:
+          PINWALL_LIVE_WINDOWS: "1"
+          PYTHONPATH: ".;tests"
+        run: python -m unittest -v test_windows_live
       - name: Build single-file console executable
         run: >-
           python -m PyInstaller --noconfirm --clean --onefile --console
@@ -101,6 +107,12 @@ jobs:
             if (Test-Path (Join-Path $local 'Pinwall')) {
               throw 'Worker unexpectedly initialized application data'
             }
+            & $exe tick --log
+            $errors = Get-Content -Raw (Join-Path $local 'Pinwall/agent.err')
+            if ($LASTEXITCODE -ne 1 -or $errors -notmatch 'placeholder board') {
+              throw "Frozen tick did not log its problem (exit $LASTEXITCODE): $errors"
+            }
+            $global:LASTEXITCODE = 0
           } finally {
             Pop-Location
             Remove-Item -Recurse -Force $root

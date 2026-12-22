@@ -7,6 +7,8 @@ import subprocess
 import uuid
 from typing import TypedDict
 
+CLSCTX_ALL = 23
+
 
 class Screen(TypedDict):
     id: str
@@ -101,7 +103,7 @@ def _wallpaper():
     try:
         clsid = _GUID("C2CF3110-460E-4FC1-B9D0-8A1C0C9CC4BD")
         iid = _GUID("B92B56A9-8B55-4E14-9A89-0199BBB6F93B")
-        _check(ole.CoCreateInstance(ctypes.byref(clsid), None, 1, ctypes.byref(iid), ctypes.byref(pointer)))
+        _check(ole.CoCreateInstance(ctypes.byref(clsid), None, CLSCTX_ALL, ctypes.byref(iid), ctypes.byref(pointer)))
         api = _DesktopWallpaper(ole, pointer)
         try:
             yield api

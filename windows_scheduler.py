@@ -28,9 +28,8 @@ try {
     $service.Connect()
     $folder = $service.GetFolder('\')
     $task = $null
-    try { $task = $folder.GetTask($name) }
-    catch {
-        if ($_.Exception.HResult -ne -2147024894) { throw }
+    foreach ($candidate in $folder.GetTasks(1)) {
+        if ($candidate.Name -eq $name) { $task = $candidate }
     }
     if ($null -ne $task) {
         $security = [System.Security.AccessControl.RawSecurityDescriptor]::new($task.GetSecurityDescriptor(1))
@@ -39,7 +38,8 @@ try {
             $principal = ([System.Security.Principal.NTAccount]::new($principal)).Translate(
                 [System.Security.Principal.SecurityIdentifier]).Value
         }
-        if ($security.Owner.Value -ne $sid -or $principal -ne $sid -or $task.Definition.RegistrationInfo.Description -ne 'io.github.dakuaisu.pinwall.scheduler') {
+        # Windows makes the Administrators group the owner of tasks created from an elevated prompt.
+        if (@($sid, 'S-1-5-32-544') -notcontains $security.Owner.Value -or $principal -ne $sid -or $task.Definition.RegistrationInfo.Description -ne 'io.github.dakuaisu.pinwall.scheduler') {
             throw 'Existing task does not belong to this user and application'
         }
     }
@@ -98,7 +98,7 @@ def install(interval_minutes: int) -> None:
         command = [str(Path(sys.executable).resolve())]
         if not getattr(sys, "frozen", False):
             command.append(str(Path(__file__).resolve().with_name("pinterest_wallpaper.py")))
-        command.append("tick")
+        command += ["tick", "--log"]
         if any("%" in part for part in [*command, str(directory)]):
             raise SchedulerError("Task launcher paths cannot contain percent signs")
         line = subprocess.list2cmdline(command)

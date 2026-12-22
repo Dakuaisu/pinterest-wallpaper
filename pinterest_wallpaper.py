@@ -233,6 +233,10 @@ class BadSource(Exception):
         self.key = key
 
 
+class UnusableImage(ValueError):
+    """The image itself is unsuitable, so downloading it again can't help."""
+
+
 class WallpaperTransactionError(RuntimeError):
 
     def __init__(self, errors, screens):
@@ -276,6 +280,19 @@ def menu_text(text):
     return clean_text(text).replace("|", "/").lstrip("-").strip() or "(untitled)"
 
 
+def replace_file(tmp, path):
+
+    # Windows refuses to replace a file while another process, such as the open control center, is reading it.
+    for _ in range(40 if sys.platform == "win32" else 0):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            time.sleep(0.05)
+
+    os.replace(tmp, path)
+
+
 def atomic_write(path, write):
 
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), suffix=".tmp")
@@ -285,7 +302,7 @@ def atomic_write(path, write):
             write(handle)
         if sys.platform != "win32":
             os.chmod(tmp, 0o644)
-        os.replace(tmp, path)
+        replace_file(tmp, path)
 
     except BaseException:
         with contextlib.suppress(OSError):
@@ -306,7 +323,10 @@ def save_jpeg(img, path, icc=None):
 
 def remove_quietly(path):
 
-    with contextlib.suppress(FileNotFoundError):
+    # On Windows a file that is still open can't be removed; the next cleanup gets it.
+    ignored = (FileNotFoundError, PermissionError) if sys.platform == "win32" else FileNotFoundError
+
+    with contextlib.suppress(ignored):
         os.remove(path)
 
 
@@ -443,7 +463,7 @@ def load_config(create=True):
         return config, problems
 
     try:
-        with open(CONFIG_FILE, encoding="utf-8") as handle:
+        with open(CONFIG_FILE, encoding="utf-8-sig") as handle:
             loaded = json.load(handle)
     except (OSError, ValueError) as e:
         return config, [f"config.json is unreadable ({short(e)}); using defaults."]
@@ -514,7 +534,11 @@ def _load_state_unlocked(repair=True):
     except FileNotFoundError:
         return state
 
-    except (OSError, ValueError) as e:
+    except OSError as e:
+        # A file that can't be read right now isn't corrupt; starting fresh would lose favorites and bans.
+        raise ValueError(f".state.json is unreadable ({short(e)})") from e
+
+    except ValueError as e:
         if not repair:
             raise ValueError(f".state.json is unreadable ({short(e)})") from e
         backup = f"{STATE_FILE}.corrupt-{int(time.time())}"
@@ -887,13 +911,16 @@ ObjC.unwrap($.NSWorkspace.sharedWorkspace.desktopImageURLForScreen($.NSScreen.ma
 
 def osascript(args, timeout=30):
 
-    result = subprocess.run(
-        ["osascript", *args],
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
+    try:
+        result = subprocess.run(
+            ["osascript", *args],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError(f"osascript timed out after {timeout} seconds") from error
 
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip() or f"osascript exited with status {result.returncode}")
@@ -1433,13 +1460,13 @@ def download_source(pin):
 
     with Image.open(io.BytesIO(response.content)) as header:
         if header.width * header.height > MAX_DOWNLOAD_PIXELS:
-            raise ValueError(f"image exceeds pixel limit ({header.width}x{header.height})")
+            raise UnusableImage(f"image exceeds pixel limit ({header.width}x{header.height})")
 
     # A full decode, so a truncated body never makes it into the cache.
     img, _, fmt = decode(io.BytesIO(response.content))
 
     if min(img.size) < MIN_SOURCE_SIDE:
-        raise ValueError(f"too small ({img.width}x{img.height})")
+        raise UnusableImage(f"too small ({img.width}x{img.height})")
 
     filename = pin["key"] + FORMAT_EXT.get(fmt, "." + (fmt or "img").lower())
     atomic_write(os.path.join(IMAGE_DIR, filename), lambda handle: handle.write(response.content))
@@ -2051,13 +2078,20 @@ def sync_boards(config, snapshot):
     known = snapshot["pins"]
     metas = {}
 
-    todo = [pin for pin in pins if pin["key"] not in files and pin["key"] not in skipped]
+    missing = [pin for pin in pins if pin["key"] not in files and pin["key"] not in skipped]
+    todo = [pin for pin in missing if not 0 < min(pin["width"], pin["height"]) < MIN_SOURCE_SIDE]
     failed = 0
+    unusable = len(missing) - len(todo)
     retained = set()
 
     with ThreadPoolExecutor(DOWNLOAD_WORKERS) as pool:
 
         for pin, (result, error) in zip(todo, pool.map(try_download, todo)):
+
+            if isinstance(error, UnusableImage):
+                unusable += 1
+                log(f"Pin {pin['key']}: skipped ({short(error)}).")
+                continue
 
             if error is not None:
                 failed += 1
@@ -2069,7 +2103,10 @@ def sync_boards(config, snapshot):
             files[pin["key"]] = filename
 
     if todo:
-        log(f"Downloaded {len(todo) - failed}/{len(todo)} new image(s).")
+        log(f"Downloaded {len(metas)}/{len(todo)} new image(s).")
+
+    if unusable:
+        log(f"Skipped {unusable} pin(s) whose image is too small or too large to use.")
 
     available = {}
 
@@ -3370,7 +3407,7 @@ def cmd_doctor(config, args):
     target = largest_screen(config, state)
     blurry = [
         key for key in pool
-        if enlargement(state["pins"][key], state["rotations"].get(key, 0), target) > DOCTOR_ENLARGEMENT_WARNING
+        if enlargement(state["pins"][key], effective_angle(key, config, state, files), target) > DOCTOR_ENLARGEMENT_WARNING
     ]
     summary = (
         f"{len(blurry)} of {len(pool)} pin(s) need more than {DOCTOR_ENLARGEMENT_WARNING}x"
@@ -3492,6 +3529,15 @@ setup
 """
 
 
+def log_to_files():
+
+    # Task Scheduler has no equivalent of launchd's StandardOutPath. Workers inherit the descriptors.
+    for name, descriptor, stream in (("agent.log", 1, "stdout"), ("agent.err", 2, "stderr")):
+        handle = open(os.path.join(BASE_DIR, name), "a", encoding="utf-8", errors="replace", buffering=1)  # noqa: SIM115
+        os.dup2(handle.fileno(), descriptor)
+        setattr(sys, stream, handle)
+
+
 def main(argv):
 
     if not argv and sys.platform == "win32":
@@ -3508,6 +3554,10 @@ def main(argv):
         print(USAGE if not command else f"unknown command: {command}\n\n{USAGE}", file=sys.stderr)
         return 2
 
+    to_files = sys.platform == "win32" and command == "tick" and args == ["--log"]
+    if to_files:
+        args = []
+
     if args and command in {"tick", "next", "prev", "shuffle", "resume", "refresh", "bans", "status", "install", "uninstall", "doctor", "menubar", "tui"}:
         print(f"pw {command}: unexpected argument {args[0]!r}", file=sys.stderr)
         return 2
@@ -3520,6 +3570,9 @@ def main(argv):
     if not preview or sys.platform == "win32" and command == "tui":
         for directory in (IMAGE_DIR, UPSCALED_DIR, WALLPAPERS_DIR):
             os.makedirs(directory, exist_ok=True)
+
+    if to_files:
+        log_to_files()
 
     config, problems = load_config(create=not preview or sys.platform == "win32" and command == "tui")
 
@@ -3535,6 +3588,7 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    wallpaper_refresh.utf8_output()
     if getattr(sys, "frozen", False):
         import wallpaper_workers
         result = wallpaper_workers.dispatch(sys.argv[1:])

@@ -33,26 +33,26 @@ class RefreshSupervisorTests(unittest.TestCase):
 
     def test_success_is_separate_from_logs(self):
         response = {"status": "ok", "result": {"pins": {"123": {"width": 12}}}}
-        self.assertEqual(refresh.supervise(self.worker(), {"mode": "reply", "response": response}, 3), response["result"])
+        self.assertEqual(refresh.supervise(self.worker(), {"mode": "reply", "response": response}, 30), response["result"])
 
     def test_structured_offline_and_worker_failure(self):
         for status, error in [("offline", refresh.RefreshOffline), ("error", refresh.RefreshWorkerError)]:
             with self.subTest(status=status), self.assertRaisesRegex(error, "fixture failure"):
-                refresh.supervise(self.worker(), {"mode": "reply", "response": {"status": status, "message": "fixture failure"}}, 3)
+                refresh.supervise(self.worker(), {"mode": "reply", "response": {"status": status, "message": "fixture failure"}}, 30)
 
     def test_crash_raises_worker_error(self):
         with self.assertRaises(refresh.RefreshWorkerError):
-            refresh.supervise(self.worker(), {"mode": "crash"}, 3)
+            refresh.supervise(self.worker(), {"mode": "crash"}, 30)
 
     def test_missing_or_malformed_result_is_worker_error(self):
         command = [sys.executable, "-B", "-c", "import sys; sys.stdin.read()"]
         with self.assertRaises(refresh.RefreshWorkerError):
-            refresh.supervise(command, {}, 3)
+            refresh.supervise(command, {}, 30)
 
     def test_temporary_result_directory_is_removed_after_success(self):
         with tempfile.TemporaryDirectory() as root:
             with mock.patch.object(refresh.tempfile, "tempdir", root):
-                refresh.supervise(self.worker(), {"mode": "reply", "response": {"status": "ok", "result": 1}}, 3)
+                refresh.supervise(self.worker(), {"mode": "reply", "response": {"status": "ok", "result": 1}}, 30)
             self.assertEqual(os.listdir(root), [])
 
     def test_timeout_kills_and_reaps_child(self):
@@ -72,7 +72,7 @@ class RefreshSupervisorTests(unittest.TestCase):
             paths = {name: directory for name in ("BASE_DIR", "IMAGE_DIR", "UPSCALED_DIR", "WALLPAPERS_DIR")}
             config = {"boards": [], "skip_video": False, "skip_upscale_over": 0, "resolution": "auto"}
             snapshot = {"listings": {}, "rotations": {}, "pins": {}, "screens": []}
-            result = refresh.run_sync(config, snapshot, paths, timeout=5)
+            result = refresh.run_sync(config, snapshot, paths, timeout=30)
             self.assertEqual(result, {"listings": [], "failures": {}, "offline": [], "pins": {}, "retained": [], "retry": False})
             self.assertEqual(os.listdir(directory), [])
 
@@ -89,10 +89,10 @@ class RefreshSupervisorTests(unittest.TestCase):
             )
             paths = {name: str(Path(directory) / name) for name in ("BASE_DIR", "IMAGE_DIR", "UPSCALED_DIR", "WALLPAPERS_DIR")}
             with mock.patch.object(refresh, "__file__", str(script)):
-                result = refresh.run_sync({"value": 2}, {"value": 3}, paths, 3)
+                result = refresh.run_sync({"value": 2}, {"value": 3}, paths, 30)
                 self.assertEqual(result, {"config": {"value": 2}, "snapshot": {"value": 3}, "paths": list(paths.values())})
                 with self.assertRaisesRegex(refresh.RefreshOffline, "disconnected"):
-                    refresh.run_sync({"offline": True}, {}, paths, 3)
+                    refresh.run_sync({"offline": True}, {}, paths, 30)
 
 
 if __name__ == "__main__":

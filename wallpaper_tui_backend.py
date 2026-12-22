@@ -145,7 +145,7 @@ class Backend:
 
     def settings(self) -> list[tuple[str, str]]:
         try:
-            with open(self.core.CONFIG_FILE, encoding="utf-8") as handle:
+            with open(self.core.CONFIG_FILE, encoding="utf-8-sig") as handle:
                 config = json.load(handle)
             if not isinstance(config, dict):
                 raise TuiError("configuration must be a JSON object")
@@ -169,7 +169,7 @@ class Backend:
             raise TuiError("That isn't a board link. It should look like pinterest.com/your-name/board-name")
         url = f"https://{parts.hostname}/{'/'.join(names)}/"
         try:
-            with open(self.core.CONFIG_FILE, encoding="utf-8") as handle:
+            with open(self.core.CONFIG_FILE, encoding="utf-8-sig") as handle:
                 current = json.load(handle).get("boards")
         except (OSError, ValueError, AttributeError) as error:
             raise TuiError(f"config.json can't be read: {error}") from error
@@ -183,7 +183,7 @@ class Backend:
     def remove_board(self, url: str) -> tuple[str, str, str]:
         """The settings change that removes a board: key, new value, and the value it must replace."""
         try:
-            with open(self.core.CONFIG_FILE, encoding="utf-8") as handle:
+            with open(self.core.CONFIG_FILE, encoding="utf-8-sig") as handle:
                 current = json.load(handle).get("boards")
         except (OSError, ValueError, AttributeError) as error:
             raise TuiError(f"config.json can't be read: {error}") from error

@@ -1,5 +1,6 @@
 """Run board synchronization in a disposable, deadline-bound interpreter."""
 
+import io
 import json
 import os
 import subprocess
@@ -64,7 +65,17 @@ def run_sync(config: dict[str, Json], snapshot: dict[str, Json], paths: dict[str
     return supervise(command, payload, timeout)
 
 
+def utf8_output() -> None:
+    """Redirected Windows output defaults to a legacy code page that can't hold every board name."""
+    if sys.platform != "win32":
+        return
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper) and not stream.isatty():
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 def _worker() -> None:
+    utf8_output()
     request = json.load(getattr(sys.stdin, "buffer", sys.stdin))
     import pinterest_wallpaper
 

@@ -47,7 +47,7 @@ def edit_config(core, args: tuple[str, ...]) -> str:
     with core.file_lock(core.REFRESH_LOCK, wait=False) as acquired:
         if not acquired:
             raise ActionError("a refresh or configuration edit is running")
-        with open(core.CONFIG_FILE, encoding="utf-8") as handle:
+        with open(core.CONFIG_FILE, encoding="utf-8-sig") as handle:
             config = json.load(handle)
         if not isinstance(config, dict) or key not in config:
             raise ActionError("configuration key is not present")
@@ -78,7 +78,8 @@ def run_action(core, command: str, args: tuple[str, ...],
             env["PYTHONIOENCODING"] = "utf-8"
             if getattr(sys, "frozen", False):
                 env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
-            flags = (subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS
+            # A hidden console, not a detached process: workers started without one would each open a window.
+            flags = (subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
                      if sys.platform == "win32" else 0)
             process = subprocess.Popen(action_command(command, args), stdin=subprocess.DEVNULL,
                                        stdout=output, stderr=subprocess.STDOUT, close_fds=True,

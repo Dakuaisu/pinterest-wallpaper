@@ -1505,6 +1505,9 @@ def largest_screen(config, state):
 
 def run_upscaler(binary, model, src, out):
 
+    # The cwd below would change where a relative path points.
+    binary = os.path.abspath(binary)
+
     with tempfile.TemporaryDirectory() as tmp:
 
         img, icc, _ = decode(src)
@@ -1515,7 +1518,7 @@ def run_upscaler(binary, model, src, out):
         result = subprocess.run(
             [binary, "-i", png_in, "-o", png_out, "-n", model, "-s", "4"],
             check=False,
-            cwd=os.path.dirname(os.path.abspath(binary)),
+            cwd=os.path.dirname(binary),
             capture_output=True,
             text=True,
             timeout=300,

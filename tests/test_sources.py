@@ -495,6 +495,21 @@ class UpscalerTests(Sandbox):
 
         self.assertEqual(run.call_count, 3)
 
+    def test_run_upscaler_accepts_a_relative_binary_path(self):
+
+        src = os.path.join(pw.IMAGE_DIR, "s.jpg")
+        out = os.path.join(pw.UPSCALED_DIR, "s.jpg")
+
+        with open(src, "wb") as handle:
+            handle.write(image_bytes())
+
+        self.write_stub('cp "$2" "$4"')
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(os.path.dirname(self.root))
+        pw.run_upscaler(os.path.join(os.path.basename(self.root), "stub"), "my-model", src, out)
+
+        self.assertTrue(os.path.exists(out))
+
     def test_run_upscaler_passes_model_scale_and_working_directory(self):
 
         src = os.path.join(pw.IMAGE_DIR, "s.jpg")

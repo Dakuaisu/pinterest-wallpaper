@@ -2974,9 +2974,9 @@ def agent_summary(config):
         return "installed (couldn't read its interval)"
 
     if interval != wanted:
-        return f"runs every {interval // 60} min but config says {config['interval_minutes']}; run ./pw install"
+        return f"runs every {interval / 60:g} min but config says {config['interval_minutes']}; run ./pw install"
 
-    return f"installed, every {interval // 60} min"
+    return f"installed, every {interval / 60:g} min"
 
 
 def source_note(key, state, config, size):

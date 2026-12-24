@@ -252,6 +252,17 @@ class StatusTests(Sandbox):
 
         self.assertIn("Next refresh  : in 22h 59m", out)
 
+    def test_status_counts_down_to_the_retry_of_an_incomplete_refresh(self):
+
+        with pw.locked_state() as state:
+            state["last_refresh_ok"] = state["last_refresh_attempt"] = time.time()
+            state["refresh_pending"] = True
+
+        with self.agent({}):
+            _, out = self.printed(pw.cmd_status)
+
+        self.assertIn("Next refresh  : in 0h 59m", out)
+
     def test_up_next_follows_the_mood(self):
 
         self.add_pin("dark", luma=10)

@@ -173,9 +173,10 @@ class Backend:
                 current = json.load(handle).get("boards")
         except (OSError, ValueError, AttributeError) as error:
             raise TuiError(f"config.json can't be read: {error}") from error
-        if not isinstance(current, list):
+        boards = [current] if isinstance(current, str) else current  # load_config accepts one link, too
+        if not isinstance(boards, list):
             raise TuiError("config.json has no list of boards to add to")
-        kept = [board for board in current if isinstance(board, str) and self.core.PLACEHOLDER_BOARD not in board]
+        kept = [board for board in boards if isinstance(board, str) and self.core.PLACEHOLDER_BOARD not in board]
         if any(board.rstrip("/") == url.rstrip("/") for board in kept):
             raise TuiError("That board is already in your list")
         return "boards", wallpaper_tui_actions.compact([*kept, url]), wallpaper_tui_actions.compact(current)
@@ -187,9 +188,10 @@ class Backend:
                 current = json.load(handle).get("boards")
         except (OSError, ValueError, AttributeError) as error:
             raise TuiError(f"config.json can't be read: {error}") from error
-        if not isinstance(current, list) or url not in current:
+        boards = [current] if isinstance(current, str) else current
+        if not isinstance(boards, list) or url not in boards:
             raise TuiError("That board is no longer in your list")
-        kept = [board for board in current if board != url]
+        kept = [board for board in boards if board != url]
         if not kept:
             raise TuiError("This is your only board. Add another one before removing it")
         return "boards", wallpaper_tui_actions.compact(kept), wallpaper_tui_actions.compact(current)

@@ -104,8 +104,8 @@ class Backend:
         except (OSError, ValueError) as error:
             raise TuiError(str(error)) from error
         paused = self.core.is_paused(state)
-        label = self.core.pause_label(state).capitalize() if paused else "Rotation on"
-        return paused, label, max(1, len(state["screens"]))
+        label = self.core.pause_label(state) if paused else "Rotation on"
+        return paused, label[0].upper() + label[1:], max(1, len(state["screens"]))
 
     def toggle_favorite(self, pin: Pin) -> bool:
         with self._state() as state:

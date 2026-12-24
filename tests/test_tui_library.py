@@ -1,3 +1,4 @@
+import time
 import unittest
 
 from PIL import Image
@@ -200,6 +201,13 @@ class RealBackendLibraryTests(Sandbox):
             state["paused_until"] = -1
         self.session.reload()
         self.assertEqual((self.session.paused, self.session.status), (True, "Paused until resumed"))
+
+    def test_overview_keeps_the_capital_letters_of_a_pause_date(self):
+        until = time.time() + 3 * 86400
+        with pw.locked_state() as state:
+            state["paused_until"] = until
+        self.session.reload()
+        self.assertEqual(self.session.status, f"Paused until {time.strftime('%a %d %b %H:%M', time.localtime(until))}")
 
 
 if __name__ == "__main__":

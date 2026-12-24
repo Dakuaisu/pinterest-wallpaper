@@ -3081,7 +3081,9 @@ def cmd_status(config, args):
     print(f"Mood          : {config['mood']}")
     print(f"Last refresh  : {fmt_time(state['last_refresh_ok'])}")
 
-    due_in = state["last_refresh_ok"] + config["refresh_hours"] * 3600 - time.time()
+    # As in refresh_due: an incomplete refresh is tried again after retry_hours.
+    due = 0 if state.get("refresh_pending") else state["last_refresh_ok"] + config["refresh_hours"] * 3600
+    due_in = max(due, state["last_refresh_attempt"] + config["retry_hours"] * 3600) - time.time()
 
     if not math.isfinite(due_in):
         print("Next refresh  : time outside supported range")

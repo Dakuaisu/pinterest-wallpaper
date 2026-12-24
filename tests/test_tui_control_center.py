@@ -600,6 +600,18 @@ class AddBoardBackendTests(Sandbox):
         new, _ = self.boards("pinterest.com/me/dogs")
         self.assertEqual(new, ["https://pinterest.com/me/dogs/"])
 
+    def test_a_single_board_link_in_the_config_becomes_a_list(self):
+        from wallpaper_tui_actions import edit_config
+        from wallpaper_tui_backend import TuiError
+
+        single = self.config["boards"][0]
+        pw.save_json(pw.CONFIG_FILE, {**self.config, "boards": single})
+        with self.assertRaisesRegex(TuiError, "only board"):
+            self.backend.remove_board(single)
+        edit_config(pw, self.backend.add_board("pinterest.com/me/dogs"))
+        with open(pw.CONFIG_FILE, encoding="utf-8") as handle:
+            self.assertEqual(json.load(handle)["boards"], [single, "https://pinterest.com/me/dogs/"])
+
     def test_rejects_duplicates_and_things_that_are_not_boards(self):
         from wallpaper_tui_backend import TuiError
 

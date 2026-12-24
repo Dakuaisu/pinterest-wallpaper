@@ -288,6 +288,17 @@ class MenubarTests(Sandbox):
         self.assertIn("Paused until resumed", out)
         self.assertIn('Resume | shell="', out)
 
+    def test_a_pause_date_keeps_its_capital_letters(self):
+
+        until = time.time() + 3 * 86400
+
+        with pw.locked_state() as state:
+            state["paused_until"] = until
+
+        _, out = self.printed(pw.cmd_menubar)
+
+        self.assertIn(f"Paused until {time.strftime('%a %d %b %H:%M', time.localtime(until))}", out)
+
     def test_rotated_favorite_pin_offers_reset_and_unfavorite(self):
 
         self.add_pin("1", size=(40, 25))

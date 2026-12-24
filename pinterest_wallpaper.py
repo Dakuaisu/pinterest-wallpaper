@@ -3134,7 +3134,8 @@ def cmd_menubar(config, args):
     print(menu_text(", ".join(state["board_names"])) if state["board_names"] else "Not synced yet")
 
     if paused:
-        print(pause_label(state).capitalize())
+        label = pause_label(state)
+        print(label[0].upper() + label[1:])
 
     print("---")
     item("Next wallpaper", "next")

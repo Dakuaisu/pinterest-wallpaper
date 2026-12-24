@@ -201,6 +201,8 @@ def draw_overlay(canvas: Canvas, session: Session, box: Box) -> None:
         controls.output_rows = rows
     scrolling = mode in ("result", "help")
     start = max(0, min(controls.cursor, len(rows) - capacity)) if scrolling else window(controls.cursor, len(rows), capacity)
+    if scrolling:
+        controls.cursor = start  # there is no visible cursor here, so scroll from what is on screen
     for offset, text in enumerate(rows[start:start + capacity]):
         index = start + offset
         selected = index == controls.cursor and not scrolling

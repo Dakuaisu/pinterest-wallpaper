@@ -121,6 +121,12 @@ class LibraryLayoutTests(ControlCase):
         self.keys("end")
         self.assertIn("★ favorite", self.render(80, 12))
 
+    def test_help_scrolls_up_at_once_from_the_end(self):
+        self.keys("?", "end")
+        end = self.render(80, 24)
+        self.keys("up")
+        self.assertNotEqual(self.render(80, 24), end)
+
     def test_menu_shows_shortcut_keys_next_to_actions(self):
         self.keys("a")
         content = self.render(100, 30)

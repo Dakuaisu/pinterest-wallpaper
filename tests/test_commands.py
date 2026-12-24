@@ -203,6 +203,7 @@ class StatusTests(Sandbox):
             ({}, "not installed"),
             ({pw.LABEL: 0}, "couldn't read its interval"),
             ({pw.LABEL: 600}, "runs every 10 min but config says 15"),
+            ({pw.LABEL: 90}, "runs every 1.5 min but config says 15"),
             ({pw.LABEL: 900}, "installed, every 15 min"),
         ]
 
